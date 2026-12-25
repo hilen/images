@@ -1,0 +1,247 @@
+GifStream {
+    data: [U8]
+    pos: I64 = 0
+}
+
+GifStream {
+    take(n: I64) -> Result<I64> {
+        if n < 0 or n > data.count - pos {
+            return Err("truncated gif")
+        }
+        pos += n
+        Ok(pos - n)
+    }
+
+    byte -> Result<I64> {
+        at = take(1)?
+        Ok(I64(data[at]))
+    }
+
+    palette(flags: I64) -> Result<[U8]> {
+        if flags < 128 {
+            return Ok([])
+        }
+        size = 6
+        for i = 0..(flags % 8) { size *= 2 }
+        at = take(size)?
+        Ok(data.slice(at, at + size - 1).clone())
+    }
+
+    blocks -> Result<[U8]> {
+        out: [U8] = []
+        while true {
+            n = byte?
+            if n == 0 {
+                break
+            }
+            at = take(n)?
+            out += data.slice(at, at + n - 1)
+        }
+        Ok(out)
+    }
+}
+
+gif_indices(bits: I64, packed: [U8], count: I64) -> Result<[U8]> {
+    if bits < 2 or bits > 8 {
+        return Err("invalid gif code size")
+    }
+    clear = 1
+    for i = 0..bits { clear *= 2 }
+    starts: [I64] = []
+    lengths: [I64] = []
+    for i = 0..4096 {
+        starts.append(0)
+        lengths.append(0)
+    }
+    output: [U8] = []
+    output.reserve(count)
+    next = clear + 2
+    previous = -1
+    scale = clear * 2
+    at = 0
+    pending = 0
+    available = 1
+    while true {
+        while available < scale {
+            if at >= packed.count {
+                return Err("missing gif end code")
+            }
+            pending += available * I64(packed[at])
+            available *= 256
+            at++
+        }
+        code = pending % scale
+        pending /= scale
+        available /= scale
+        if code == clear {
+            next = clear + 2
+            previous = -1
+            scale = clear * 2
+            continue
+        }
+        if code == clear + 1 {
+            break
+        }
+        current = output.count
+        if current >= count or code > next or (code == next and previous < 0) {
+            return Err("invalid gif code")
+        }
+        if code < clear {
+            output.append(U8(code))
+        } else {
+            start = starts[code]
+            size = lengths[code]
+            if code == next {
+                start = previous
+                size = current - previous + 1
+            }
+            if size > count - current {
+                return Err("too many gif pixels")
+            }
+            for i = 0..size {
+                value = output[start + i]
+                output.append(value)
+            }
+        }
+        if previous >= 0 and next < 4096 {
+            starts[next] = previous
+            lengths[next] = current - previous + 1
+            next++
+            if next == scale and scale < 4096 {
+                scale *= 2
+            }
+        }
+        previous = current
+    }
+    if output.count != count {
+        return Err("missing gif pixels")
+    }
+    Ok(output)
+}
+
+GifControl {
+    delay: I64 = 10
+    transparent: I64 = -1
+    disposal: I64 = 0
+}
+
+GifStream {
+    frame(canvas: Image, global: [U8], control: GifControl) -> Result<Frame> {
+        at = take(9)?
+        left = little(data, at)
+        top = little(data, at + 2)
+        w = little(data, at + 4)
+        h = little(data, at + 6)
+        flags = I64(data[at + 8])
+        if w == 0 or h == 0 or left + w > I64(canvas.width) or top + h > I64(canvas.height) {
+            return Err("invalid gif rectangle")
+        }
+        colors = palette(flags)?
+        if colors.is_empty {
+            colors = global.clone()
+        }
+        bits = byte?
+        indices = gif_indices(bits, blocks?, w * h)?
+        rows: [I64] = []
+        if flags / 64 % 2 == 1 {
+            steps = [8 8 4 2]
+            first = [0 4 2 1]
+            for pass = 0..4 {
+                row = first[pass]
+                while row < h {
+                    rows.append(row)
+                    row += steps[pass]
+                }
+            }
+        } else {
+            for i = 0..h { rows.append(i) }
+        }
+        result = canvas.clone()
+        for row = 0..h {
+            for x = 0..w {
+                index = I64(indices[row * w + x])
+                dst = 4 * ((top + rows[row]) * I64(canvas.width) + left + x)
+                if index != control.transparent {
+                    if index * 3 + 2 >= colors.count {
+                        return Err("invalid gif palette index")
+                    }
+                    for c = 0..3 { result.rgba[dst + c] = colors[index * 3 + c] }
+                    result.rgba[dst + 3] = 255
+                }
+                if control.disposal == 2 {
+                    for c = 0..4 { canvas.rgba[dst + c] = 0 }
+                }
+            }
+        }
+        if control.disposal < 2 {
+            canvas.rgba = result.rgba.clone()
+        }
+        Ok(Frame { picture: result delay_ms: control.delay })
+    }
+
+    decode -> Result<Animation> {
+        take(13)?
+        magic = Text.from_bytes(data.slice(0, 5))?
+        if magic != "GIF87a" and magic != "GIF89a" {
+            return Err("invalid gif signature")
+        }
+        w = I32(little(data, 6))
+        h = I32(little(data, 8))
+        size = pixel_bytes(w, h)?
+        canvas = raw_image(buffer(size), w, h)?
+        global = palette(I64(data[10]))?
+        result = Animation { loops: 1 }
+        control = GifControl {}
+        while true {
+            tag = byte?
+            if tag == 59 {
+                break
+            }
+            if tag == 33 {
+                kind = byte?
+                if kind == 249 {
+                    at = take(6)?
+                    if data[at] != 4 or data[at + 5] != 0 {
+                        return Err("invalid gif frame control")
+                    }
+                    flags = I64(data[at + 1])
+                    control = GifControl { disposal: flags / 4 % 8 }
+                    delay = little(data, at + 2)
+                    if delay > 0 {
+                        control.delay = delay * 10
+                    }
+                    if flags % 2 == 1 {
+                        control.transparent = I64(data[at + 4])
+                    }
+                } else {
+                    extension = blocks?
+                    if kind == 255 and extension.count == 14 and extension[11] == 1 {
+                        if Text.from_bytes(extension.slice(0, 10))? == "NETSCAPE2.0" {
+                            result.loops = little(extension, 12)
+                            if result.loops > 0 {
+                                result.loops++
+                            }
+                        }
+                    }
+                }
+            } else if tag == 44 {
+                if result.frames.count >= 4096 or (result.frames.count + 1) * size > 268435456 {
+                    return Err("gif too large")
+                }
+                result.frames.append(frame(canvas, global, control)?)
+                control = GifControl {}
+            } else {
+                return Err("invalid gif record")
+            }
+        }
+        if result.frames.is_empty {
+            return Err("empty gif")
+        }
+        Ok(result)
+    }
+}
+
+decode_gif(bytes: [U8]) -> Result<Animation> {
+    reader = GifStream { data: bytes.clone() }
+    reader.decode
+}

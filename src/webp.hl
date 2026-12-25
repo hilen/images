@@ -1,0 +1,140 @@
+import C "webp" <images.h> {
+    EncodedHandle = ImgEncoded
+    img_webp_size [U8] -> I64
+    img_webp_encode(bytes: [U8], w: I32, h: I32) -> EncodedHandle?
+    img_encoded_size EncodedHandle -> I64
+    img_encoded_copy(handle: EncodedHandle, mut data: [U8]) -> Bool
+    img_encoded_drop EncodedHandle
+}
+import C "webpdemux" <images.h> {
+    WebpHandle = ImgWebp
+    img_webp_open [U8] -> WebpHandle?
+    img_webp_info WebpHandle -> I64
+    img_webp_next(handle: WebpHandle, mut data: [U8]) -> I64
+    img_webp_close WebpHandle
+}
+
+WebpDecoder {
+    handle: WebpHandle
+}
+
+WebpDecoder {
+    drop { img_webp_close(handle) }
+
+    read(w: I32, h: I32, length: I64) -> Result<Animation> {
+        info = img_webp_info(handle)
+        count = info / 4294967296
+        if count < 1 or count > 4096 or count * length > 268435456 {
+            return Err("invalid webp frame count")
+        }
+        result = Animation { loops: info % 4294967296 }
+        previous = 0
+        for i = 0..count {
+            data = buffer(length)
+            timestamp = img_webp_next(handle, data)
+            if timestamp < previous {
+                return Err("invalid webp frame")
+            }
+            delay = timestamp - previous
+            if delay == 0 {
+                delay = 10
+            }
+            result.frames.append(Frame { picture: raw_image(data, w, h)? delay_ms: delay })
+            previous = timestamp
+        }
+        Ok(result)
+    }
+}
+
+decode_webp(bytes: [U8]) -> Result<Animation> {
+    size = img_webp_size(bytes)
+    w = I32(size / 4294967296)
+    h = I32(size % 4294967296)
+    length = pixel_bytes(w, h)?
+    img_webp_open(bytes) {
+        None Err("invalid webp")
+        Some(handle) {
+            decoder = WebpDecoder { handle: handle }
+            decoder.read(w, h, length)
+        }
+    }
+}
+
+Image {
+    webp -> Result<[U8]> {
+        size = pixel_bytes(width, height)?
+        if size != rgba.count or width > 16383 or height > 16383 {
+            return Err("invalid webp dimensions")
+        }
+        img_webp_encode(rgba, width, height) {
+            None Err("cannot encode webp")
+            Some(handle) {
+                data = buffer(img_encoded_size(handle))
+                ok = img_encoded_copy(handle, data)
+                img_encoded_drop(handle)
+                if not ok {
+                    return Err("invalid webp length")
+                }
+                Ok(data)
+            }
+        }
+    }
+}
+
+append_le(data: [U8], value: I64, length: I64) {
+    n = value
+    for i = 0..length {
+        data.append(U8(n % 256))
+        n /= 256
+    }
+}
+
+Animation {
+    webp -> Result<[U8]> {
+        if frames.is_empty or frames.count > 4096 or loops < 0 or loops > 65535 {
+            return Err("invalid webp animation")
+        }
+        w = frames[0].picture.width
+        h = frames[0].picture.height
+        size = pixel_bytes(w, h)?
+        if size * frames.count > 268435456 {
+            return Err("animation too large")
+        }
+        out = "RIFF".bytes
+        append_le(out, 0, 4)
+        out += "WEBPVP8X".bytes
+        append_le(out, 10, 4)
+        append_le(out, 18, 4)
+        append_le(out, I64(w) - 1, 3)
+        append_le(out, I64(h) - 1, 3)
+        out += "ANIM".bytes
+        append_le(out, 6, 4)
+        append_le(out, 0, 4)
+        append_le(out, loops, 2)
+        total = 0
+        for frame in frames {
+            if frame.picture.width != w or frame.picture.height != h or frame.delay_ms < 1 or frame.delay_ms > 16777215 {
+                return Err("invalid webp frame")
+            }
+            total += frame.delay_ms
+            if total > 2147483647 {
+                return Err("animation duration too long")
+            }
+            file = frame.picture.webp?
+            out += "ANMF".bytes
+            append_le(out, file.count + 4, 4)
+            append_le(out, 0, 6)
+            append_le(out, I64(w) - 1, 3)
+            append_le(out, I64(h) - 1, 3)
+            append_le(out, frame.delay_ms, 3)
+            out.append(2)
+            out += file.slice(12, file.count - 1)
+        }
+        n = out.count - 8
+        for i = 4..8 {
+            out[i] = U8(n % 256)
+            n /= 256
+        }
+        Ok(out)
+    }
+}

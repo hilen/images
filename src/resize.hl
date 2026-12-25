@@ -1,0 +1,125 @@
+Span {
+    start: I64
+    end: I64
+    step: I64
+}
+
+sample_span(i: I64, source: I64, target: I64) {
+    if source >= target {
+        return Span { start: i * source end: (i + 1) * source step: target }
+    }
+    start = (2 * i + 1) * source - target
+    if start < 0 {
+        start = 0
+    }
+    if start > (source - 1) * 2 * target {
+        start = (source - 1) * 2 * target
+    }
+    Span { start: start end: start + 2 * target step: 2 * target }
+}
+
+Span {
+    weight(i: I64) {
+        left = i * step
+        right = left + step
+        if start > left {
+            left = start
+        }
+        if end < right {
+            right = end
+        }
+        right - left
+    }
+}
+
+Image {
+    resize(w: I32, h: I32) -> Result<Image> {
+        size = pixel_bytes(width, height)?
+        if size != rgba.count {
+            return Err("invalid pixel count")
+        }
+        length = pixel_bytes(w, h)?
+        if width == w and height == h {
+            return Ok(self.clone())
+        }
+        out = buffer(length)
+        sw = I64(width)
+        sh = I64(height)
+        dw = I64(w)
+        dh = I64(h)
+        for y = 0..dh {
+            rows = sample_span(y, sh, dh)
+            for x = 0..dw {
+                at = (y * dw + x) * 4
+                if nearest {
+                    col = (2 * x + 1) * sw / (2 * dw)
+                    row = (2 * y + 1) * sh / (2 * dh)
+                    from = (row * sw + col) * 4
+                    for c = 0..4 { out[at + c] = rgba[from + c] }
+                    continue
+                }
+                columns = sample_span(x, sw, dw)
+                red = 0
+                green = 0
+                blue = 0
+                alpha = 0
+                for row = rows.start / rows.step..((rows.end - 1) / rows.step + 1) {
+                    wy = rows.weight(row)
+                    for col = columns.start / columns.step..((columns.end - 1) / columns.step + 1) {
+                        pos = 4 * (sw * row + col)
+                        weight = wy * columns.weight(col) * I64(rgba[pos + 3])
+                        alpha += weight
+                        red += weight * I64(rgba[pos])
+                        green += weight * I64(rgba[pos + 1])
+                        blue += weight * I64(rgba[pos + 2])
+                    }
+                }
+                if alpha > 0 {
+                    area = (rows.end - rows.start) * (columns.end - columns.start)
+                    out[at] = U8((red + alpha / 2) / alpha)
+                    out[at + 1] = U8((green + alpha / 2) / alpha)
+                    out[at + 2] = U8((blue + alpha / 2) / alpha)
+                    out[at + 3] = U8((alpha + area / 2) / area)
+                }
+            }
+        }
+        Ok(Image { rgba: out width: w height: h nearest: nearest })
+    }
+
+    fit(max_width: I64, max_height: I64) -> Result<Image> {
+        if max_width < 1 or max_height < 1 {
+            return Err("invalid image bounds")
+        }
+        pixel_bytes(width, height)?
+        w = I64(width)
+        h = I64(height)
+        if w <= max_width and h <= max_height {
+            return resize(width, height)
+        }
+        if max_width < w and (max_height >= h or max_width * h <= max_height * w) {
+            h = (h * max_width + w / 2) / w
+            w = max_width
+        } else {
+            w = (w * max_height + h / 2) / h
+            h = max_height
+        }
+        if w == 0 {
+            w = 1
+        }
+        if h == 0 {
+            h = 1
+        }
+        resize(I32(w), I32(h))
+    }
+}
+
+shrink(file: [U8], width: U32, height: U32) -> Result<Image> {
+    source = image(file)?
+    source.fit(I64(width), I64(height))
+}
+
+fit_photo(bytes: [U8], limit: I32) -> Result<PhotoData> {
+    source = image(bytes)?
+    result = source.fit(I64(limit), I64(limit))?
+    Ok(PhotoData { bytes: result.png? width: result.width height: result.height })
+}

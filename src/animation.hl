@@ -1,0 +1,55 @@
+Frame {
+    picture: Image
+    delay_ms: I64
+}
+
+Animation {
+    frames: [Frame] = []
+    loops: I64 = 0
+}
+
+Animation {
+    duration_ms {
+        total = 0
+        for frame in frames {
+            if frame.delay_ms <= 0 or frame.delay_ms > 9223372036854775807 - total {
+                return 0
+            }
+            total += frame.delay_ms
+        }
+        total
+    }
+
+    frame_index(elapsed_ms: I64) -> Result<I64> {
+        if elapsed_ms < 0 or frames.is_empty or loops < 0 {
+            return Err("invalid animation or time")
+        }
+        total = duration_ms
+        if total <= 0 {
+            return Err("invalid duration")
+        }
+        if loops > 0 and elapsed_ms / total >= loops {
+            return Ok(frames.count - 1)
+        }
+        time = elapsed_ms % total
+        for i = 0..frames.count {
+            if time < frames[i].delay_ms {
+                return Ok(i)
+            }
+            time -= frames[i].delay_ms
+        }
+        Err("invalid animation timing")
+    }
+}
+
+little(data: [U8], pos: I64) = I64(data[pos]) + I64(data[pos + 1]) * 256
+
+animation(bytes: [U8]) -> Result<Animation> {
+    if bytes.count >= 6 and bytes[0] == 71 {
+        return decode_gif(bytes)
+    }
+    if bytes.count >= 12 and bytes[0] == 82 {
+        return decode_webp(bytes)
+    }
+    Err("unknown animation format")
+}

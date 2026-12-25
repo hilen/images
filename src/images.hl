@@ -1,0 +1,137 @@
+import C "png16" <images.h> {
+    img_png_size [U8] -> I64
+    img_png_read(bytes: [U8], mut out: [U8]) -> Bool
+    img_png_write(bytes: [U8], w: I32, h: I32, mut out: [U8]) -> I64
+}
+import C "turbojpeg" <images.h> {
+    img_jpeg_size [U8] -> I64
+    img_jpeg_read(bytes: [U8], mut out: [U8]) -> Bool
+    img_jpeg_write(bytes: [U8], w: I32, h: I32, quality: I32, mut out: [U8]) -> I64
+}
+
+Image {
+    rgba: [U8]
+    width: I32
+    height: I32
+    nearest: Bool = false
+}
+
+PhotoData {
+    bytes: [U8]
+    width: I32
+    height: I32
+}
+
+buffer(length: I64) -> [U8] {
+    data: [U8] = []
+    data.reserve(length)
+    for i = 0..length { data.append(0) }
+    data
+}
+
+pixel_bytes(w: I32, h: I32) -> Result<I64> {
+    if w <= 0 or h <= 0 or w > 1000000 or h > 1000000 or I64(w) * I64(h) > 33554432 {
+        return Err("invalid or oversized image")
+    }
+    Ok(I64(w) * I64(h) * 4)
+}
+
+raw_image(bytes: [U8], w: I32, h: I32) -> Result<Image> {
+    size = pixel_bytes(w, h)?
+    if bytes.count != size {
+        return Err("invalid pixel count")
+    }
+    Ok(Image { rgba: bytes width: w height: h })
+}
+
+image(bytes: [U8]) -> Result<Image> {
+    if bytes.count < 4 {
+        return Err("missing image header")
+    }
+    if bytes[0] == 113 {
+        return decode_qoi(bytes)
+    }
+    if bytes[0] == 71 or bytes[0] == 82 {
+        decoded = animation(bytes)?
+        return Ok(decoded.frames[0].picture.clone())
+    }
+    if bytes[0] != 255 and bytes[0] != 137 {
+        return svg_image(bytes, 0, 0)
+    }
+    jpeg = bytes[0] == 255 and bytes[1] == 216
+    turn = 1
+    if jpeg {
+        turn = jpeg_orientation(bytes)?
+    } else if bytes.count < 45 or big_long(bytes, bytes.count - 8) != 1229278788 or big_long(bytes, bytes.count - 4) != 2923585666 {
+        return Err("invalid png end marker")
+    }
+    size = if jpeg {
+        img_jpeg_size(bytes)
+    } else {
+        img_png_size(bytes)
+    }
+    w = I32(size / 4294967296)
+    h = I32(size % 4294967296)
+    data = buffer(pixel_bytes(w, h)?)
+    ok = if jpeg {
+        img_jpeg_read(bytes, data)
+    } else {
+        img_png_read(bytes, data)
+    }
+    if not ok {
+        return Err("cannot decode image")
+    }
+    upright(data, w, h, turn)
+}
+
+Image {
+    png = encode_raster(self, 0)
+
+    jpeg(quality: I32) -> Result<[U8]> {
+        if quality < 1 or quality > 100 {
+            return Err("invalid jpeg quality")
+        }
+        encode_raster(self, quality)
+    }
+}
+
+encode_raster(source: Image, quality: I32) -> Result<[U8]> {
+    width = source.width
+    height = source.height
+    size = pixel_bytes(width, height)?
+    if source.rgba.count != size {
+        return Err("invalid pixel count")
+    }
+    data: [U8] = []
+    capacity = if quality == 0 {
+        img_png_write(source.rgba, width, height, data)
+    } else {
+        img_jpeg_write(source.rgba, width, height, quality, data)
+    }
+    if capacity <= 0 or capacity > 268435456 {
+        return Err("cannot size encoded image")
+    }
+    data = buffer(capacity)
+    written = if quality == 0 {
+        img_png_write(source.rgba, width, height, data)
+    } else {
+        img_jpeg_write(source.rgba, width, height, quality, data)
+    }
+    if written <= 0 or written > capacity {
+        return Err("cannot encode image")
+    }
+    if written == capacity {
+        return Ok(data)
+    }
+    Ok(data.slice(0, written - 1).clone())
+}
+
+encode_photo(bytes: [U8], width: I32, height: I32, jpeg: Bool) -> Result<PhotoData> {
+    source = raw_image(bytes, width, height)?
+    encoded = if jpeg {
+        source.jpeg(90)?
+    } else {
+        source.png?
+    }
+    Ok(PhotoData { bytes: encoded width: width height: height })
+}

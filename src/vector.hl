@@ -1,0 +1,108 @@
+import C "plutosvg" <images.h> {
+    VectorHandle = ImgVector
+    img_svg_open [U8] -> VectorHandle?
+    img_svg_size VectorHandle -> I64
+    img_svg_close VectorHandle
+}
+import C "plutovg" <images.h> {
+    img_svg_render(doc: VectorHandle, w: I32, h: I32, mut out: [U8]) -> Bool
+}
+import C "qrencode" <images.h> {
+    img_qr(bytes: [U8], mut out: [U8]) -> I32
+}
+
+VectorDocument {
+    handle: VectorHandle
+}
+
+VectorDocument {
+    drop { img_svg_close(handle) }
+
+    render(w: I32, h: I32) -> Result<Image> {
+        data = buffer(pixel_bytes(w, h)?)
+        if not img_svg_render(handle, w, h, data) {
+            return Err("cannot render svg")
+        }
+        raw_image(data, w, h)
+    }
+}
+
+open_svg(bytes: [U8]) -> Result<VectorDocument> {
+    if bytes.is_empty or bytes.count > 16777216 {
+        return Err("invalid svg length")
+    }
+    img_svg_open(bytes) {
+        None Err("cannot parse svg")
+        Some(handle) Ok(VectorDocument { handle: handle })
+    }
+}
+
+svg_image(bytes: [U8], width: I32, height: I32) -> Result<Image> {
+    doc = open_svg(bytes)?
+    size = img_svg_size(doc.handle)
+    if size == 0 {
+        return Err("invalid svg dimensions")
+    }
+    if width == 0 and height == 0 {
+        return doc.render(I32(size / 4294967296), I32(size % 4294967296))
+    }
+    doc.render(width, height)
+}
+
+qr_image(value: Text) -> Result<Image> {
+    modules = buffer(177 * 177)
+    side = I64(img_qr(value.bytes, modules))
+    if side == 0 {
+        return Err("cannot encode qr code")
+    }
+    edge = side + 8
+    data: [U8] = []
+    data.reserve(edge * edge * 4)
+    for y = 0..edge {
+        for x = 0..edge {
+            shade: U8 = 255
+            if x >= 4 and y >= 4 and x < side + 4 and y < side + 4 {
+                if modules[(y - 4) * side + x - 4] % 2 == 1 {
+                    shade = 0
+                }
+            }
+            data.append(shade)
+            data.append(shade)
+            data.append(shade)
+            data.append(255)
+        }
+    }
+    result = raw_image(data, I32(edge), I32(edge))?
+    result.nearest = true
+    Ok(result)
+}
+
+qr_matches(picture: Image, x: I32, y: I32, side: I32, value: Text) -> Bool {
+    if x < 0 or y < 0 or side < 1 or side > picture.width or side > picture.height {
+        return false
+    }
+    if x > picture.width - side or y > picture.height - side {
+        return false
+    }
+    qr_image(value) {
+        Err(_) false
+        Ok(code) {
+            edge = I64(code.width)
+            if side < code.width or picture.rgba.count / 4 != I64(picture.width) * I64(picture.height) {
+                return false
+            }
+            for row = 0..edge {
+                for col = 0..edge {
+                    px = I64(x) + (2 * col + 1) * I64(side) / (2 * edge)
+                    py = I64(y) + (2 * row + 1) * I64(side) / (2 * edge)
+                    at = (py * I64(picture.width) + px) * 4
+                    sum = I64(picture.rgba[at]) + I64(picture.rgba[at + 1]) + I64(picture.rgba[at + 2])
+                    if picture.rgba[at + 3] < 128 or (sum < 384) != (code.rgba[(row * edge + col) * 4] == 0) {
+                        return false
+                    }
+                }
+            }
+            true
+        }
+    }
+}

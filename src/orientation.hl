@@ -1,0 +1,97 @@
+exif_word(bytes: [U8], pos: I64, le: Bool) {
+    if le {
+        return little(bytes, pos)
+    }
+    big_word(bytes, pos)
+}
+
+exif_long(bytes: [U8], pos: I64, le: Bool) {
+    if le {
+        return little(bytes, pos) + 65536 * little(bytes, pos + 2)
+    }
+    big_long(bytes, pos)
+}
+
+exif_orientation(bytes: [U8], start: I64, end: I64) -> Result<I64> {
+    if start + 8 > end {
+        return Err("truncated exif header")
+    }
+    order = big_word(bytes, start)
+    le = order == 18761
+    if (not le and order != 19789) or exif_word(bytes, start + 2, le) != 42 {
+        return Err("invalid exif header")
+    }
+    directory = start + exif_long(bytes, start + 4, le)
+    if directory < start + 8 or directory + 2 > end {
+        return Err("invalid exif offset")
+    }
+    count = exif_word(bytes, directory, le)
+    if directory + 2 + count * 12 > end {
+        return Err("truncated exif directory")
+    }
+    for i = 0..count {
+        at = directory + 2 + i * 12
+        if exif_word(bytes, at, le) == 274 {
+            turn = exif_word(bytes, at + 8, le)
+            if exif_word(bytes, at + 2, le) != 3 or exif_long(bytes, at + 4, le) != 1 or turn < 1 or turn > 8 {
+                return Err("invalid photo orientation")
+            }
+            return Ok(turn)
+        }
+    }
+    Ok(1)
+}
+
+jpeg_orientation(bytes: [U8]) -> Result<I64> {
+    pos = 2
+    while pos < bytes.count and bytes[pos] == 255 {
+        while pos < bytes.count and bytes[pos] == 255 { pos++ }
+        if pos + 3 > bytes.count {
+            return Err("truncated jpeg")
+        }
+        marker = bytes[pos]
+        if marker == 218 or marker == 217 {
+            break
+        }
+        pos++
+        length = big_word(bytes, pos)
+        if length < 2 or pos + length > bytes.count {
+            return Err("invalid jpeg segment")
+        }
+        if marker == 225 and length >= 8 and big_long(bytes, pos + 2) == 1165519206 and big_word(bytes, pos + 6) == 0 {
+            return exif_orientation(bytes, pos + 8, pos + length)
+        }
+        pos += length
+    }
+    Ok(1)
+}
+
+upright(data: [U8], width: I32, height: I32, turn: I64) -> Result<Image> {
+    if turn == 1 {
+        return raw_image(data, width, height)
+    }
+    w = I64(width)
+    h = I64(height)
+    out = buffer(data.count)
+    for y = 0..h {
+        for x = 0..w {
+            dx = x
+            dy = y
+            if turn == 2 or turn == 3 or turn == 7 or turn == 8 {
+                dx = w - x - 1
+            }
+            if turn == 3 or turn == 4 or turn == 6 or turn == 7 {
+                dy = h - y - 1
+            }
+            dest = (dy * w + dx) * 4
+            if turn >= 5 {
+                dest = (dx * h + dy) * 4
+            }
+            for c = 0..4 { out[dest + c] = data[(y * w + x) * 4 + c] }
+        }
+    }
+    if turn >= 5 {
+        return raw_image(out, height, width)
+    }
+    raw_image(out, width, height)
+}
