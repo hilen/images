@@ -90,7 +90,7 @@ decode_qoi(data: [U8]) -> Result<Image> {
         table[pixel.slot] = pixel
         for i = 0..run { pixel.write(pixels) }
     }
-    raw_image(pixels, I32(w), I32(h))
+    rgba_image(pixels, I32(w), I32(h))
 }
 
 Image {

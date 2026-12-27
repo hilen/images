@@ -23,7 +23,7 @@ VectorDocument {
         if not img_svg_render(handle, w, h, data) {
             return Err("cannot render svg")
         }
-        raw_image(data, w, h)
+        rgba_image(data, w, h)
     }
 }
 
@@ -72,7 +72,7 @@ qr_image(value: Text) -> Result<Image> {
             data.append(255)
         }
     }
-    result = raw_image(data, I32(edge), I32(edge))?
+    result = rgba_image(data, I32(edge), I32(edge))?
     result.nearest = true
     Ok(result)
 }

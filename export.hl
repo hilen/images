@@ -1,6 +1,6 @@
 Image
-image
-raw_image
+decode_image
+rgba_image
 PhotoData
 encode_photo
 svg_image

@@ -68,7 +68,7 @@ jpeg_orientation(bytes: [U8]) -> Result<I64> {
 
 upright(data: [U8], width: I32, height: I32, turn: I64) -> Result<Image> {
     if turn == 1 {
-        return raw_image(data, width, height)
+        return rgba_image(data, width, height)
     }
     w = I64(width)
     h = I64(height)
@@ -91,7 +91,7 @@ upright(data: [U8], width: I32, height: I32, turn: I64) -> Result<Image> {
         }
     }
     if turn >= 5 {
-        return raw_image(out, height, width)
+        return rgba_image(out, height, width)
     }
-    raw_image(out, width, height)
+    rgba_image(out, width, height)
 }

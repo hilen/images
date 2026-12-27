@@ -188,7 +188,7 @@ GifStream {
         w = I32(little(data, 6))
         h = I32(little(data, 8))
         size = pixel_bytes(w, h)?
-        canvas = raw_image(buffer(size), w, h)?
+        canvas = rgba_image(buffer(size), w, h)?
         global = palette(I64(data[10]))?
         result = Animation { loops: 1 }
         control = GifControl {}

@@ -114,12 +114,12 @@ Image {
 }
 
 shrink(file: [U8], width: U32, height: U32) -> Result<Image> {
-    source = image(file)?
+    source = decode_image(file)?
     source.fit(I64(width), I64(height))
 }
 
 fit_photo(bytes: [U8], limit: I32) -> Result<PhotoData> {
-    source = image(bytes)?
+    source = decode_image(bytes)?
     result = source.fit(I64(limit), I64(limit))?
     Ok(PhotoData { bytes: result.png? width: result.width height: result.height })
 }

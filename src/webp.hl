@@ -39,7 +39,7 @@ WebpDecoder {
             if delay == 0 {
                 delay = 10
             }
-            result.frames.append(Frame { picture: raw_image(data, w, h)? delay_ms: delay })
+            result.frames.append(Frame { picture: rgba_image(data, w, h)? delay_ms: delay })
             previous = timestamp
         }
         Ok(result)
