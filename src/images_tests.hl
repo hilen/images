@@ -206,3 +206,16 @@ test animated_gif {
     expect(clip.frame_index(6600)? == 0)
     expect(clip.frame_index(13200)? == 32)
 }
+
+test jpeg_keeps_neighboring_colors {
+    source = rgba_image([255 0 0 255 0 0 255 255], 2, 1)?
+    photo = decode_image(source.jpeg(90)?)?
+    expect(photo.rgba[0] > 230 and photo.rgba[6] > 230)
+}
+
+test png_rejects_damaged_header_checksum {
+    source = rgba_image([1 2 3 255], 1, 1)?
+    bytes = source.png?
+    bytes[29] = 255 - bytes[29]
+    expect(rejected(decode_image(bytes)))
+}

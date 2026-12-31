@@ -1,0 +1,46 @@
+gif = embed_bytes("../rooster.gif")
+icon = embed_bytes("../terminal.svg")
+
+main {
+    image = images.rgba_image([255 0 0 255 0 0 255 128], 2, 1)?
+    for bytes in [image.png? image.webp? image.qoi?] {
+        decoded = images.decode_image(bytes)?
+        if decoded.width != 2 or decoded.height != 1 or decoded.rgba != image.rgba {
+            exit(1)
+        }
+    }
+    damaged = image.png?
+    damaged[29] = 255 - damaged[29]
+    images.decode_image(damaged) {
+        Ok(_) exit(8)
+        Err(_) {}
+    }
+    photo = images.decode_image(image.jpeg(90)?)?
+    if photo.rgba[0] < 230 or photo.rgba[6] < 230 or photo.rgba[7] != 255 {
+        exit(2)
+    }
+    resized = images.shrink(image.png?, 1, 1)?
+    if resized.width != 1 or resized.height != 1 or resized.rgba[3] < 190 {
+        exit(3)
+    }
+    vector = images.svg_image(icon, 24, 24)?
+    if vector.rgba[(19 * 24 + 15) * 4 + 3] != 255 {
+        exit(4)
+    }
+    code = images.qr_image("hello")?
+    if code.width != 29 or not images.qr_matches(code, 0, 0, 29, "hello") {
+        exit(5)
+    }
+    clip = images.animation(gif)?
+    if clip.frames.count != 33 or clip.duration_ms != 6600 {
+        exit(6)
+    }
+    movie = images.Animation { loops: 2 }
+    movie.frames.append(images.Frame { picture: image delay_ms: 37 })
+    movie.frames.append(images.Frame { picture: photo delay_ms: 122 })
+    replay = images.animation(movie.webp?)?
+    if replay.duration_ms != 159 or replay.loops != 2 or replay.frames[1].picture.rgba != movie.frames[1].picture.rgba {
+        exit(7)
+    }
+    print("image formats passed")
+}

@@ -1,3 +1,4 @@
 [package]
 name = "images"
-portable-c = "bindings.c"
+version = "0.1.1"
+portable-c = "engine.c"

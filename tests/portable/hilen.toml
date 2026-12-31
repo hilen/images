@@ -1,0 +1,5 @@
+[package]
+name = "pictures"
+
+[dependencies]
+images = "0.1.1"

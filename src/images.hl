@@ -1,9 +1,7 @@
-import C "png16" <images.h> {
+import C <images.h> {
     img_png_size [U8] -> I64
     img_png_read(bytes: [U8], mut out: [U8]) -> Bool
     img_png_write(bytes: [U8], w: I32, h: I32, mut out: [U8]) -> I64
-}
-import C "turbojpeg" <images.h> {
     img_jpeg_size [U8] -> I64
     img_jpeg_read(bytes: [U8], mut out: [U8]) -> Bool
     img_jpeg_write(bytes: [U8], w: I32, h: I32, quality: I32, mut out: [U8]) -> I64

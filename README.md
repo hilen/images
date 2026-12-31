@@ -1,7 +1,19 @@
 # Images
 
-Read, resize and encode images. The package also handles animated images, vector graphics and QR codes.
+Read and resize images, encode photos, render vector graphics and generate
+QR codes. The [public interface](export.hl) also supports animated GIF and
+WebP images.
 
-The native bindings use libpng, TurboJPEG, PlutoSVG, PlutoVG, libqrencode and WebP.
+Keep [tooling](https://github.com/hilen/tooling) beside this checkout.
+Run `make images` to prepare the portable C source. The build verifies
+the source archives and puts dependency notices in `target/licenses`.
+Run `make test` for the package tests.
 
-See [export.hl](export.hl) for the public interface. Run `hl test .` from the package root with the [Hilen compiler](https://github.com/hilen/hilen).
+The portable object contains the image codecs. The raster code uses the
+stb readers and writers from PlutoVG. JPEG output keeps full color detail
+at every quality setting. PNG input checks each chunk checksum. PlutoSVG
+and PlutoVG render vector images. The build also includes libwebp and
+Nayuki's QR Code generator.
+
+The [consumer](tests/portable/main.hl) uses the version in its manifest.
+Set `HILEN_REGISTRY` to a local registry with that binary release to test it.

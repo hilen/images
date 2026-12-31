@@ -1,13 +1,9 @@
-import C "plutosvg" <images.h> {
+import C <images.h> {
     VectorHandle = ImgVector
     img_svg_open [U8] -> VectorHandle?
     img_svg_size VectorHandle -> I64
     img_svg_close VectorHandle
-}
-import C "plutovg" <images.h> {
     img_svg_render(doc: VectorHandle, w: I32, h: I32, mut out: [U8]) -> Bool
-}
-import C "qrencode" <images.h> {
     img_qr(bytes: [U8], mut out: [U8]) -> I32
 }
 

@@ -1,12 +1,10 @@
-import C "webp" <images.h> {
+import C <images.h> {
     EncodedHandle = ImgEncoded
     img_webp_size [U8] -> I64
     img_webp_encode(bytes: [U8], w: I32, h: I32) -> EncodedHandle?
     img_encoded_size EncodedHandle -> I64
     img_encoded_copy(handle: EncodedHandle, mut data: [U8]) -> Bool
     img_encoded_drop EncodedHandle
-}
-import C "webpdemux" <images.h> {
     WebpHandle = ImgWebp
     img_webp_open [U8] -> WebpHandle?
     img_webp_info WebpHandle -> I64
