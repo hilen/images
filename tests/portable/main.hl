@@ -1,4 +1,5 @@
 gif = embed_bytes("../rooster.gif")
+
 icon = embed_bytes("../terminal.svg")
 
 main {

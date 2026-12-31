@@ -1,7 +1,7 @@
 import C <images.h> {
     img_png_size [U8] -> I64
     img_png_read(bytes: [U8], mut out: [U8]) -> Bool
-    img_png_write(bytes: [U8], w: I32, h: I32, mut out: [U8]) -> I64
+    img_png_encode(bytes: [U8], w: I32, h: I32) -> EncodedHandle?
     img_jpeg_size [U8] -> I64
     img_jpeg_read(bytes: [U8], mut out: [U8]) -> Bool
     img_jpeg_write(bytes: [U8], w: I32, h: I32, quality: I32, mut out: [U8]) -> I64
@@ -100,21 +100,19 @@ encode_raster(source: Image, quality: I32) -> Result<[U8]> {
     if source.rgba.count != size {
         return Err("invalid pixel count")
     }
-    data: [U8] = []
-    capacity = if quality == 0 {
-        img_png_write(source.rgba, width, height, data)
-    } else {
-        img_jpeg_write(source.rgba, width, height, quality, data)
+    if quality == 0 {
+        handle = img_png_encode(source.rgba, width, height) else {
+            return Err("cannot encode png")
+        }
+        return encoded_bytes(handle)
     }
+    data: [U8] = []
+    capacity = img_jpeg_write(source.rgba, width, height, quality, data)
     if capacity <= 0 or capacity > 268435456 {
         return Err("cannot size encoded image")
     }
     data = buffer(capacity)
-    written = if quality == 0 {
-        img_png_write(source.rgba, width, height, data)
-    } else {
-        img_jpeg_write(source.rgba, width, height, quality, data)
-    }
+    written = img_jpeg_write(source.rgba, width, height, quality, data)
     if written <= 0 or written > capacity {
         return Err("cannot encode image")
     }

@@ -5,7 +5,6 @@
 
 int64_t img_png_size(const uint8_t *, size_t);
 bool img_png_read(const uint8_t *, size_t, uint8_t *, size_t);
-int64_t img_png_write(const uint8_t *, size_t, int32_t, int32_t, uint8_t *, size_t);
 int64_t img_jpeg_size(const uint8_t *, size_t);
 bool img_jpeg_read(const uint8_t *, size_t, uint8_t *, size_t);
 int64_t img_jpeg_write(const uint8_t *, size_t, int32_t, int32_t, int32_t, uint8_t *, size_t);
@@ -19,6 +18,7 @@ int32_t img_qr(const uint8_t *, size_t, uint8_t *, size_t);
 
 typedef void *ImgWebp;
 typedef void *ImgEncoded;
+ImgEncoded img_png_encode(const uint8_t *, size_t, int32_t, int32_t);
 int64_t img_webp_size(const uint8_t *, size_t);
 ImgWebp img_webp_open(const uint8_t *, size_t);
 int64_t img_webp_info(ImgWebp);

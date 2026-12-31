@@ -62,12 +62,6 @@ static void img_write(void *handle, void *chunk, int length) {
     sink->used += length;
 }
 
-int64_t img_png_write(const uint8_t *p, size_t n, int32_t w, int32_t h, uint8_t *out, size_t len) {
-    if ((int64_t)w * h * 4 != n) return 0;
-    ImgSink sink = {out, len, 0};
-    return stbi_write_png_to_func(img_write, &sink, w, h, 4, p, w * 4) ? sink.used : 0;
-}
-
 int64_t img_jpeg_write(const uint8_t *p, size_t n, int32_t w, int32_t h, int32_t quality, uint8_t *out, size_t len) {
     if (w > 65535 || h > 65535 || (int64_t)w * h * 4 != n) return 0;
     ImgSink sink = {out, len, 0};
@@ -144,9 +138,31 @@ void img_webp_close(ImgWebp dec) {
     WebPAnimDecoderDelete(dec);
 }
 
+typedef struct EncodedImage {
+    uint8_t *bytes;
+    size_t size;
+    bool webp;
+} EncodedImage;
+
+ImgEncoded img_png_encode(const uint8_t *p, size_t n, int32_t w, int32_t h) {
+    if (w <= 0 || h <= 0 || n > 268435456 || (int64_t)w * h != n / 4 || n % 4) return NULL;
+    EncodedImage *data = malloc(sizeof(*data));
+    if (!data) return NULL;
+    int length = 0;
+    data->bytes = stbi_write_png_to_mem(p, w * 4, w, h, 4, &length);
+    if (!data->bytes || length <= 0 || length > 268435456) {
+        free(data->bytes);
+        free(data);
+        return NULL;
+    }
+    data->size = length;
+    data->webp = false;
+    return data;
+}
+
 ImgEncoded img_webp_encode(const uint8_t *p, size_t n, int32_t w, int32_t h) {
     if ((int64_t)w * h != n / 4) return NULL;
-    WebPData *data = malloc(sizeof(*data));
+    EncodedImage *data = malloc(sizeof(*data));
     if (!data) return NULL;
     uint8_t *bytes = NULL;
     data->size = WebPEncodeLosslessRGBA(p, w, h, w * 4, &bytes);
@@ -155,21 +171,24 @@ ImgEncoded img_webp_encode(const uint8_t *p, size_t n, int32_t w, int32_t h) {
         return NULL;
     }
     data->bytes = bytes;
+    data->webp = true;
     return data;
 }
 
 int64_t img_encoded_size(ImgEncoded handle) {
-    return ((WebPData *)handle)->size;
+    return ((EncodedImage *)handle)->size;
 }
 
 bool img_encoded_copy(ImgEncoded handle, uint8_t *out, size_t len) {
-    WebPData *data = handle;
+    EncodedImage *data = handle;
     if (len != data->size) return false;
     __builtin_memcpy(out, data->bytes, len);
     return true;
 }
 
 void img_encoded_drop(ImgEncoded handle) {
-    WebPFree((void *)((WebPData *)handle)->bytes);
+    EncodedImage *data = handle;
+    if (data->webp) WebPFree(data->bytes);
+    else free(data->bytes);
     free(handle);
 }

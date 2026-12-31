@@ -11,6 +11,15 @@ test png_keeps_transparent_channels {
     expect(decoded.width == 2 and decoded.height == 1)
 }
 
+test recording_frame_round_trip {
+    picture = rgba_image(buffer(600 * 600 * 4), 600, 600)?
+    for i = 0..600 * 600 {
+        picture.rgba[4 * i + 3] = 255
+    }
+    encoded = picture.png?
+    expect(decode_image(encoded)?.rgba == picture.rgba)
+}
+
 test jpeg_round_trip {
     encoded = encode_photo([255 0 0 80], 1, 1, true)?
     decoded = decode_image(encoded.bytes)?
@@ -144,9 +153,9 @@ test webp_animation_round_trip {
 
 test qoi_round_trip {
     source = rgba_image([
-        0 0 0 255 1 1 0 255 20 21 20 255 220 0 5 255
-        0 1 2 0 0 1 2 0 0 1 2 0 1 1 0 255
-    ], 4, 2)?
+            0 0 0 255 1 1 0 255 20 21 20 255 220 0 5 255
+            0 1 2 0 0 1 2 0 0 1 2 0 1 1 0 255
+        ], 4, 2)?
     encoded = source.qoi?
     decoded = decode_image(encoded)?
     expect(decoded.width == 4 and decoded.height == 2)

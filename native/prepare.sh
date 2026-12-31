@@ -4,7 +4,9 @@ cd headers
 touch inttypes.h assert.h stdlib.h stdio.h string.h stdint.h stddef.h stdbool.h limits.h math.h float.h ctype.h stdarg.h stdatomic.h setjmp.h
 cd ..
 cp ../../native/config.h inputs.c
-sed 's/subsample = quality <= 90 ? 1 : 0;/subsample = 0;/' vg/source/plutovg-stb-image-write.h > plutovg-stb-image-write.h
+sed -e 's/subsample = quality <= 90 ? 1 : 0;/subsample = 0;/' \
+    -e '/static unsigned int stbiw__zlib_countm(/,/^}/s/   int i;/   if (limit >= 258 \&\& !memcmp(a, b, 258)) return 258; int i;/' \
+    vg/source/plutovg-stb-image-write.h > plutovg-stb-image-write.h
 for unit in vg/source/*.c svg/source/plutosvg.c; do
     case "$unit" in
         *surface.c) sed '/^plutovg_surface_t\* plutovg_surface_load_from_image_file(/,/^}/d; /^bool plutovg_surface_write_to_png(/,/^}/d; /^bool plutovg_surface_write_to_jpg(/,/^}/d' "$unit" ;;

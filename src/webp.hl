@@ -66,17 +66,19 @@ Image {
         }
         img_webp_encode(rgba, width, height) {
             None Err("cannot encode webp")
-            Some(handle) {
-                data = buffer(img_encoded_size(handle))
-                ok = img_encoded_copy(handle, data)
-                img_encoded_drop(handle)
-                if not ok {
-                    return Err("invalid webp length")
-                }
-                Ok(data)
-            }
+            Some(handle) encoded_bytes(handle)
         }
     }
+}
+
+encoded_bytes(handle: EncodedHandle) -> Result<[U8]> {
+    data = buffer(img_encoded_size(handle))
+    ok = img_encoded_copy(handle, data)
+    img_encoded_drop(handle)
+    if not ok {
+        return Err("invalid encoded image length")
+    }
+    Ok(data)
 }
 
 append_le(data: [U8], value: I64, length: I64) {

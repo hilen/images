@@ -17,3 +17,7 @@ Nayuki's QR Code generator.
 
 The [consumer](tests/portable/main.hl) uses the version in its manifest.
 Set `HILEN_REGISTRY` to a local registry with that binary release to test it.
+
+The PNG encoder compresses each image once and copies the resulting
+bytes into a Hilen array. The [image tests](src/images_tests.hl) check
+transparent pixels and a full recording frame.
